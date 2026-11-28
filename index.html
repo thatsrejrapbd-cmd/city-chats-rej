@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Night City — Multiplayer</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:#050810;font-family:system-ui,sans-serif;
+    touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+  canvas{display:block;touch-action:none}
+  #hud{position:fixed;left:14px;bottom:14px;width:320px;display:flex;flex-direction:column;
+    gap:6px;z-index:10;opacity:0;transform:translateY(24px);pointer-events:none;
+    transition:opacity .25s,transform .25s,bottom .2s}
+  #hud.visible{opacity:1;transform:translateY(0);pointer-events:auto}
+  #chatlog{height:150px;overflow-y:auto;padding:9px;background:rgba(10,15,25,.78);color:#cfe4ff;
+    border-radius:10px;font-size:13px;line-height:1.5;border:1px solid #2e5a8a55;
+    box-shadow:0 0 20px #1a3a6a66;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  #chatlog .msg b{color:#7fd1ff}
+  #chatrow{display:flex;gap:6px}
+  #msg{flex:1;padding:9px 11px;border-radius:9px;border:1px solid #2e5a8a66;
+    background:rgba(10,15,25,.85);color:#eaf3ff;outline:none;font-size:14px;-webkit-appearance:none}
+  #msg:focus{border-color:#4fc3f7;box-shadow:0 0 12px #4fc3f755}
+  #send{padding:9px 14px;border-radius:9px;border:0;cursor:pointer;
+    background:linear-gradient(180deg,#4fc3f7,#2196f3);color:#fff;font-weight:700;
+    box-shadow:0 0 14px #2196f3aa;font-size:14px}
+  #closechat{position:absolute;top:4px;right:8px;background:none;border:0;
+    color:#cfe4ff;font-size:18px;cursor:pointer;opacity:.7;padding:4px}
+  #help{position:fixed;top:14px;left:14px;z-index:10;color:#cfe4ff;
+    background:rgba(10,15,25,.7);padding:9px 13px;border-radius:10px;
+    font-size:12.5px;border:1px solid #2e5a8a55;box-shadow:0 0 18px #1a3a6a55;
+    max-width:calc(100vw - 28px)}
+  #help b{color:#4fc3f7}
+  #help .realCount{color:#4ade80;font-weight:700}
+  #status{position:fixed;top:14px;right:14px;z-index:10;padding:6px 12px;border-radius:10px;
+    background:rgba(10,15,25,.7);border:1px solid #2e5a8a55;color:#cfe4ff;font-size:12px}
+  #status.online{color:#4ade80;border-color:#4ade8055}
+  #status.offline{color:#ef4444;border-color:#ef444455}
+  #prox{position:fixed;left:50%;bottom:70px;transform:translateX(-50%) translateY(20px);
+    z-index:9;background:rgba(20,30,45,.92);color:#eaf3ff;padding:10px 18px;
+    border-radius:12px;border:1px solid #4fc3f788;font-size:14px;
+    box-shadow:0 0 24px #4fc3f755;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+  #prox.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  #prox kbd{background:#4fc3f7;color:#001;padding:2px 7px;border-radius:5px;
+    font-family:monospace;font-weight:800;margin:0 3px}
+  #prox .name{color:#7fd1ff;font-weight:700}
+  #chatBtn{display:none;position:fixed;right:20px;bottom:30px;width:64px;height:64px;
+    border-radius:50%;border:2px solid #4fc3f7;background:rgba(20,30,45,0.92);
+    color:#fff;font-size:28px;z-index:15;cursor:pointer;
+    box-shadow:0 0 24px rgba(79,195,247,0.7);
+    align-items:center;justify-content:center;
+    animation:chatPulse 1.6s ease-in-out infinite}
+  #chatBtn:active{transform:scale(0.94)}
+  @keyframes chatPulse{
+    0%,100%{transform:scale(1);box-shadow:0 0 24px rgba(79,195,247,0.7)}
+    50%{transform:scale(1.06);box-shadow:0 0 34px rgba(79,195,247,1)}
+  }
+  #joystick{display:none;position:fixed;left:20px;bottom:20px;width:140px;height:140px;
+    border-radius:50%;background:rgba(20,30,45,0.35);
+    border:2px solid rgba(79,195,247,0.4);z-index:20;
+    touch-action:none;user-select:none;-webkit-user-select:none}
+  #joystickKnob{position:absolute;left:50%;top:50%;width:60px;height:60px;
+    border-radius:50%;background:rgba(79,195,247,0.72);
+    box-shadow:0 0 22px rgba(79,195,247,0.65);
+    transform:translate(-50%,-50%);pointer-events:none;transition:transform 0.05s ease-out}
+  #joystick.active{border-color:#4fc3f7;background:rgba(20,40,70,0.5)}
+  @media (max-width:768px),(pointer:coarse){
+    #hud{left:10px;right:10px;width:auto;bottom:180px}
+    #chatlog{height:110px;font-size:12.5px}
+    #msg{font-size:16px;padding:10px 12px}
+    #send{padding:10px 16px;font-size:15px}
+    #help{font-size:11px;padding:6px 10px;border-radius:8px}
+    #prox{display:none}
+    #chatBtn{display:none}
+    #joystick{display:block}
+  }
+  @media (max-height:500px){
+    #hud{bottom:auto;top:10px;left:auto;right:170px;width:280px}
+    #chatlog{height:80px}
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="status" class="offline">🔌 connecting…</div>
+
+<div id="help">
+  <b>WASD</b> হাঁটা · <b>E</b> chat
+  <small class="desktop-hint"> · Shift দৌড়</small>
+  <small class="mobile-hint" style="display:none"> · Joystick টান</small>
+  · <span class="realCount">🌐 <span id="realCount">1</span> real</span>
+</div>
+
+<div id="prox"><span id="proxText"></span></div>
+<button id="chatBtn" aria-label="Chat">💬</button>
+<div id="joystick"><div id="joystickKnob"></div></div>
+
+<div id="hud">
+  <button id="closechat" title="বন্ধ">✕</button>
+  <div id="chatlog"></div>
+  <div id="chatrow">
+    <input id="msg" placeholder="লেখো…" autocomplete="off" maxlength="200" enterkeyhint="send">
+    <button id="send">Send</button>
+  </div>
+</div>
+
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script>
+"use strict";
+
+// ============================================================
+// DEVICE
+// ============================================================
+const isMobile = matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+if (isMobile) {
+  document.querySelector(".mobile-hint").style.display = "inline";
+  document.querySelector(".desktop-hint").style.display = "none";
+}
+
+// ============================================================
+// CANVAS
+// ============================================================
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const DPR = Math.min(devicePixelRatio || 1, isMobile ? 1.5 : 2);
+const baseLayer = document.createElement("canvas"), baseCtx = baseLayer.getContext("2d");
+const lightLayer = document.createElement("canvas"), lightCtx = lightLayer.getContext("2d");
+
+let VW = 0, VH = 0;
+function resize() {
+  VW = innerWidth; VH = innerHeight;
+  canvas.width = VW * DPR; canvas.height = VH * DPR;
+  canvas.style.width = VW + "px"; canvas.style.height = VH + "px";
+  baseLayer.width = VW * DPR; baseLayer.height = VH * DPR;
+  lightLayer.width = VW * DPR; lightLayer.height = VH * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  baseCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  lightCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+let resizeTimer = 0;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 100); });
+resize();
+
+// ============================================================
+// HELPERS
+// ============================================================
+function rand(a, b) { return a + Math.random() * (b - a); }
+function pick(a) { return a[(Math.random() * a.length) | 0]; }
+function roundRectPath(c, x, y, w, h, r) {
+  c.beginPath(); c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" })[c]); }
+
+const SKIN_TONES   = ["#f5d0a9","#e0ac69","#c68642","#8d5524","#f1c27d","#d4a373"];
+const HAIR_COLORS  = ["#1a1a1a","#3d2817","#5c3a1e","#8b5a2b","#d4a373","#0f0f0f","#5a5a5a"];
+const SHIRT_COLORS = ["#e74c3c","#27ae60","#f39c12","#8e44ad","#e91e63","#00bcd4","#ecf0f1","#3498db"];
+const PANTS_COLORS = ["#2c3e50","#34495e","#7f8c8d","#1a1a2e","#2c2c54","#3d3d5c"];
+function randomPalette() { return { skin: pick(SKIN_TONES), hair: pick(HAIR_COLORS), shirt: pick(SHIRT_COLORS), pants: pick(PANTS_COLORS) }; }
+
+// ============================================================
+// CITY
+// ============================================================
+const BLOCK = 220, ROAD = 62, GRID = 8;
+const CELL = BLOCK + ROAD, WORLD = GRID * CELL + ROAD;
+const buildings = [], parks = [], lamps = [], cars = [], signs = [];
+const BODY_COLORS = ["#2a2a35","#33282a","#252a3a","#352a25","#2a3530","#2c2c3a","#30253a"];
+const LIT_WARM = "#ffcc66", LIT_COOL = "#88ccff", LIT_CYAN = "#66e0d0";
+const NEON_COLORS = ["#ff3388","#33ccff","#ffcc33","#33ff88","#cc33ff","#ff6633"];
+
+function makeWindows(bx, by, bw, bh) {
+  const cell = 22, pad = 8;
+  const cols = Math.max(1, Math.floor((bw - pad * 2) / cell));
+  const rows = Math.max(1, Math.floor((bh - pad * 2) / cell));
+  const offX = bx + (bw - cols * cell) / 2, offY = by + (bh - rows * cell) / 2;
+  const ww = cell - 8, wh = cell - 8, wins = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    wins.push({ x: offX + c * cell + 4, y: offY + r * cell + 4, w: ww, h: wh,
+      lit: Math.random() < 0.58,
+      color: Math.random() < 0.78 ? LIT_WARM : (Math.random() < 0.5 ? LIT_COOL : LIT_CYAN),
+      intensity: 0.55 + Math.random() * 0.45 });
+  }
+  return wins;
+}
+
+function generateCity() {
+  for (let gy = 0; gy < GRID; gy++) for (let gx = 0; gx < GRID; gx++) {
+    const bx = gx * CELL + ROAD, by = gy * CELL + ROAD;
+    if (gx === 4 && gy === 4) { parks.push({ x: bx, y: by, w: BLOCK, h: BLOCK, trees: [], fountain: true }); continue; }
+    const r = Math.random();
+    if (r < 0.14) {
+      const park = { x: bx, y: by, w: BLOCK, h: BLOCK, trees: [], fountain: false };
+      const n = 4 + ((Math.random() * 5) | 0);
+      for (let i = 0; i < n; i++) park.trees.push({ x: bx + 30 + Math.random() * (BLOCK - 60), y: by + 30 + Math.random() * (BLOCK - 60), r: 22 + Math.random() * 14, tint: Math.random() });
+      parks.push(park);
+    } else if (r < 0.62) {
+      const inset = rand(18, 32), bw = BLOCK - inset * 2, bh = BLOCK - inset * 2;
+      const b = { x: bx + inset, y: by + inset, w: bw, h: bh, body: pick(BODY_COLORS),
+        windows: makeWindows(bx + inset, by + inset, bw, bh),
+        hasAntenna: Math.random() < 0.45, hasAC: Math.random() < 0.5,
+        acPos: { x: bx + inset + bw * 0.7, y: by + inset + bh * 0.2 },
+        neon: Math.random() < 0.3 ? pick(NEON_COLORS) : null,
+        neonSide: Math.random() < 0.5 ? "top" : "left" };
+      buildings.push(b);
+      if (b.neon) signs.push({ x: b.neonSide === "top" ? b.x + 6 : b.x + 2, y: b.neonSide === "top" ? b.y + 4 : b.y + b.h * 0.3,
+        w: b.neonSide === "top" ? b.w - 12 : 4, h: b.neonSide === "top" ? 4 : 30, color: b.neon, phase: Math.random() * 6.28 });
+    } else {
+      const half = BLOCK / 2, gi = 12;
+      for (let py = 0; py < 2; py++) for (let px = 0; px < 2; px++) {
+        const x = bx + px * half + gi, y = by + py * half + gi, w = half - gi * 2, h = half - gi * 2;
+        const b = { x, y, w, h, body: pick(BODY_COLORS), windows: makeWindows(x, y, w, h),
+          hasAntenna: Math.random() < 0.3, hasAC: Math.random() < 0.5,
+          acPos: { x: x + w * 0.7, y: y + h * 0.2 },
+          neon: Math.random() < 0.18 ? pick(NEON_COLORS) : null,
+          neonSide: Math.random() < 0.5 ? "top" : "left" };
+        buildings.push(b);
+        if (b.neon) signs.push({ x: b.neonSide === "top" ? b.x + 4 : b.x + 2, y: b.neonSide === "top" ? b.y + 3 : b.y + b.h * 0.3,
+          w: b.neonSide === "top" ? b.w - 8 : 3, h: b.neonSide === "top" ? 3 : 20, color: b.neon, phase: Math.random() * 6.28 });
+      }
+    }
+  }
+  for (let gy = 0; gy <= GRID; gy++) for (let gx = 0; gx <= GRID; gx++) {
+    if ((gx + gy) % 2 !== 0) continue;
+    lamps.push({ x: gx * CELL + ROAD - 14, y: gy * CELL + ROAD - 14, phase: Math.random() * 6.28 });
+  }
+}
+generateCity();
+for (let i = 0; i < 18; i++) {
+  const lane = (Math.random() * (GRID + 1)) | 0, yBase = lane * CELL;
+  const direction = Math.random() < 0.5 ? 1 : -1;
+  cars.push({ x: Math.random() * WORLD, y: yBase + (direction > 0 ? ROAD * 0.72 : ROAD * 0.28),
+    dir: direction, speed: 90 + Math.random() * 80,
+    color: pick(["#e74c3c","#3498db","#f1c40f","#2ecc71","#e67e22","#ecf0f1","#9b59b6"]) });
+}
+
+// ============================================================
+// COLLISION
+// ============================================================
+function circleHitsRect(cx, cy, r, rc) {
+  const nx = Math.max(rc.x, Math.min(cx, rc.x + rc.w));
+  const ny = Math.max(rc.y, Math.min(cy, rc.y + rc.h));
+  const dx = cx - nx, dy = cy - ny;
+  return dx * dx + dy * dy < r * r;
+}
+function collides(x, y, r) {
+  for (let i = 0; i < buildings.length; i++) if (circleHitsRect(x, y, r, buildings[i])) return true;
+  return false;
+}
+
+// ============================================================
+// PLAYER
+// ============================================================
+const SPAWN = GRID * CELL / 2 + ROAD / 2;
+let userName = "You";
+try { const p = prompt("তোমার নাম?", "You"); if (p) userName = p.slice(0, 16); } catch (e) {}
+const player = { id: "pending", x: SPAWN, y: SPAWN, r: 14,
+  dir: -Math.PI / 2, speed: 220, walkPhase: 0, name: userName || "You",
+  colors: randomPalette() };
+player.colors.shirt = "#4fc3f7";  // নিজের shirt সবসময় নীল, চেনার সুবিধার জন্য
+
+// ============================================================
+// BOTS
+// ============================================================
+const bots = [];
+const BOT_NAMES = ["Rahim","Karim","Nadia","Sajid","Tania","Munna","Rita","Fahim","Sima","Jamal"];
+function pickBotTarget(b) {
+  for (let i = 0; i < 15; i++) {
+    const nx = b.x + (Math.random() - 0.5) * 420, ny = b.y + (Math.random() - 0.5) * 420;
+    if (nx < 20 || ny < 20 || nx > WORLD - 20 || ny > WORLD - 20) continue;
+    if (!collides(nx, ny, b.r + 4)) { b.tx = nx; b.ty = ny; return; }
+  }
+  b.tx = b.x; b.ty = b.y;
+}
+for (let i = 0; i < 6; i++) {
+  const b = { id: "bot" + i, x: SPAWN + (Math.random() - 0.5) * 900, y: SPAWN + (Math.random() - 0.5) * 900,
+    r: 13, dir: Math.random() * 6.28, speed: 90 + Math.random() * 70,
+    walkPhase: Math.random() * 6.28, name: BOT_NAMES[i % BOT_NAMES.length],
+    colors: randomPalette(), tx: SPAWN, ty: SPAWN, thinkTimer: 0 };
+  pickBotTarget(b); bots.push(b);
+}
+function updateBots(dt) {
+  for (const b of bots) {
+    b.thinkTimer -= dt;
+    if (b.thinkTimer <= 0) { pickBotTarget(b); b.thinkTimer = 3 + Math.random() * 4; }
+    const dx = b.tx - b.x, dy = b.ty - b.y, d = Math.hypot(dx, dy);
+    if (d > 5) {
+      const vx = dx / d, vy = dy / d;
+      b.dir = Math.atan2(vy, vx);
+      const nx = b.x + vx * b.speed * dt; if (!collides(nx, b.y, b.r)) b.x = nx;
+      const ny = b.y + vy * b.speed * dt; if (!collides(b.x, ny, b.r)) b.y = ny;
+      b.walkPhase += dt * (b.speed / 25);
+    }
+  }
+}
+
+// ============================================================
+// INPUT - keyboard
+// ============================================================
+const keys = {};
+addEventListener("keydown", e => { if (e.target.tagName !== "INPUT") keys[e.code] = true; });
+addEventListener("keyup", e => { keys[e.code] = false; });
+
+// ============================================================
+// INPUT - joystick
+// ============================================================
+const joystickEl = document.getElementById("joystick");
+const knobEl = document.getElementById("joystickKnob");
+const joystick = { active: false, centerX: 0, centerY: 0, dx: 0, dy: 0, maxR: 40 };
+function joyStart(x, y) {
+  const rect = joystickEl.getBoundingClientRect();
+  joystick.centerX = rect.left + rect.width / 2;
+  joystick.centerY = rect.top + rect.height / 2;
+  joystick.active = true; joystickEl.classList.add("active");
+  joyMove(x, y);
+}
+function joyMove(x, y) {
+  if (!joystick.active) return;
+  let dx = x - joystick.centerX, dy = y - joystick.centerY;
+  const d = Math.hypot(dx, dy);
+  if (d > joystick.maxR) { dx = dx / d * joystick.maxR; dy = dy / d * joystick.maxR; }
+  knobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  joystick.dx = dx / joystick.maxR; joystick.dy = dy / joystick.maxR;
+}
+function joyEnd() { joystick.active = false; joystick.dx = 0; joystick.dy = 0;
+  joystickEl.classList.remove("active"); knobEl.style.transform = "translate(-50%, -50%)"; }
+joystickEl.addEventListener("pointerdown", e => { e.preventDefault(); try { joystickEl.setPointerCapture(e.pointerId); } catch (err) {} joyStart(e.clientX, e.clientY); });
+joystickEl.addEventListener("pointermove", e => { if (!joystick.active) return; e.preventDefault(); joyMove(e.clientX, e.clientY); });
+joystickEl.addEventListener("pointerup", e => { e.preventDefault(); joyEnd(); });
+joystickEl.addEventListener("pointercancel", joyEnd);
+
+// ============================================================
+// NETWORK (Socket.io — সব ডিভাইস)
+// ============================================================
+const socket = io({ transports: ["websocket", "polling"] });
+const remotePlayers = new Map();
+const statusEl = document.getElementById("status");
+const realCountEl = document.getElementById("realCount");
+
+socket.on("connect", () => {
+  statusEl.textContent = "✅ online";
+  statusEl.className = "online";
+  player.id = socket.id;
+  remotePlayers.clear();
+  updateRealCount();
+  socket.emit("join", {
+    name: player.name, colors: player.colors,
+    x: player.x, y: player.y, dir: player.dir,
+  });
+});
+
+socket.on("disconnect", () => {
+  statusEl.textContent = "🔌 disconnected";
+  statusEl.className = "offline";
+  remotePlayers.clear();
+  updateRealCount();
+});
+
+socket.on("init", ({ id, players: plist }) => {
+  for (const pid in plist) {
+    if (pid === id) continue;
+    addRemote(pid, plist[pid]);
+  }
+  updateRealCount();
+});
+
+socket.on("playerJoined", (p) => {
+  addRemote(p.id, p);
+  addChatLine("System", "👋 " + p.name + " যোগ হলো (✅ verified)");
+  updateRealCount();
+});
+
+socket.on("move", (p) => {
+  const r = remotePlayers.get(p.id);
+  if (r) { r.tx = p.x; r.ty = p.y; r.dir = p.dir; }
+});
+
+socket.on("chat", (m) => {
+  addBubble(m.id, m.text);
+  const rp = remotePlayers.get(m.id);
+  if (rp) {
+    const d = Math.hypot(rp.x - player.x, rp.y - player.y);
+    if (d < PROX_RADIUS * 1.6) addChatLine(m.name || "Anon", m.text);
+  }
+});
+
+socket.on("playerLeft", (id) => {
+  const r = remotePlayers.get(id);
+  if (r) addChatLine("System", "👋 " + r.name + " চলে গেল");
+  remotePlayers.delete(id);
+  updateRealCount();
+});
+
+function addRemote(id, d) {
+  if (remotePlayers.has(id) || id === player.id) return;
+  remotePlayers.set(id, {
+    id, x: d.x, y: d.y, tx: d.x, ty: d.y, dir: d.dir || 0,
+    walkPhase: 0, r: 14, name: d.name || "Anon",
+    colors: d.colors || randomPalette(),
+  });
+}
+function updateRealCount() { realCountEl.textContent = remotePlayers.size + 1; }
+updateRealCount();
+
+let lastSend = 0;
+function sendPos(now) {
+  if (now - lastSend < 50) return;
+  lastSend = now;
+  if (!socket.connected) return;
+  socket.emit("move", {
+    x: +player.x.toFixed(1), y: +player.y.toFixed(1), dir: +player.dir.toFixed(2),
+  });
+}
+
+// ============================================================
+// PROXIMITY CHAT
+// ============================================================
+const PROX_RADIUS = 110;
+let chatOpen = false, currentTarget = null;
+const hudEl = document.getElementById("hud"), proxEl = document.getElementById("prox");
+const proxText = document.getElementById("proxText"), msgInput = document.getElementById("msg");
+const chatlog = document.getElementById("chatlog"), chatBtn = document.getElementById("chatBtn");
+
+function getNearestTarget() {
+  let best = null, bestDist = PROX_RADIUS;
+  for (const b of bots) {
+    const d = Math.hypot(b.x - player.x, b.y - player.y);
+    if (d < bestDist) { bestDist = d; best = { id: b.id, name: b.name, real: false }; }
+  }
+  for (const [id, p] of remotePlayers) {
+    const d = Math.hypot(p.x - player.x, p.y - player.y);
+    if (d < bestDist) { bestDist = d; best = { id, name: p.name, real: true }; }
+  }
+  return best;
+}
+function updateProximity() {
+  currentTarget = getNearestTarget();
+  if (!currentTarget) {
+    hudEl.classList.remove("visible"); proxEl.classList.remove("show");
+    chatBtn.style.display = "none";
+    if (chatOpen) closeChat();
+    return;
+  }
+  if (isMobile) {
+    if (chatOpen) { hudEl.classList.add("visible"); chatBtn.style.display = "none"; proxEl.classList.remove("show"); }
+    else { hudEl.classList.remove("visible"); chatBtn.style.display = "flex"; proxEl.classList.remove("show"); }
+  } else {
+    hudEl.classList.add("visible");
+    if (!chatOpen) {
+      const tick = currentTarget.real ? ' <span style="color:#4ade80">✅</span>' : "";
+      proxText.innerHTML = '💬 <span class="name">' + escapeHtml(currentTarget.name) + '</span>' + tick + ' কাছে আছো — <kbd>E</kbd> চাপো';
+      proxEl.classList.add("show");
+    } else proxEl.classList.remove("show");
+  }
+}
+function openChat() { chatOpen = true; proxEl.classList.remove("show"); chatBtn.style.display = "none"; setTimeout(() => msgInput.focus(), 50); }
+function closeChat() { chatOpen = false; msgInput.blur(); msgInput.value = ""; }
+function addChatLine(name, text) {
+  const div = document.createElement("div"); div.className = "msg";
+  const b = document.createElement("b"); b.textContent = name + ": ";
+  div.appendChild(b); div.appendChild(document.createTextNode(text));
+  chatlog.appendChild(div);
+  while (chatlog.children.length > 120) chatlog.firstChild.remove();
+  chatlog.scrollTop = chatlog.scrollHeight;
+}
+function sendChat() {
+  const t = msgInput.value.trim(); if (!t) return;
+  if (!socket.connected) { addChatLine("System", "⚠️ এখনো server-এ connect হয়নি"); return; }
+  socket.emit("chat", { text: t });
+  addBubble(player.id, t);
+  addChatLine(player.name + " (তুমি)", t);
+  msgInput.value = "";
+}
+document.getElementById("send").addEventListener("click", sendChat);
+msgInput.addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); sendChat(); }
+  if (e.key === "Escape") { e.preventDefault(); closeChat(); }
+});
+document.getElementById("closechat").addEventListener("click", closeChat);
+chatBtn.addEventListener("click", openChat);
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.code === "KeyE" && currentTarget && !chatOpen) { e.preventDefault(); openChat(); }
+});
+
+// keep chat panel above keyboard
+if (window.visualViewport) {
+  visualViewport.addEventListener("resize", () => {
+    if (!isMobile) return;
+    const kbH = innerHeight - visualViewport.height;
+    if (kbH > 100 && chatOpen) hudEl.style.bottom = (kbH + 20) + "px";
+    else hudEl.style.bottom = "";
+  });
+}
+
+// ============================================================
+// CHAT BUBBLES
+// ============================================================
+const bubbles = [];
+function addBubble(id, text) {
+  for (let i = bubbles.length - 1; i >= 0; i--) if (bubbles[i].id === id) bubbles.splice(i, 1);
+  bubbles.push({ id, text, expires: performance.now() + 5000 });
+}
+function getActorById(id) {
+  if (id === player.id) return player;
+  if (remotePlayers.has(id)) return remotePlayers.get(id);
+  return bots.find(b => b.id === id) || null;
+}
+function drawBubbles(c) {
+  const now = performance.now();
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i];
+    if (now > b.expires) { bubbles.splice(i, 1); continue; }
+    const actor = getActorById(b.id); if (!actor) continue;
+    c.font = "600 12px system-ui, sans-serif";
+    const text = b.text.length > 80 ? b.text.slice(0, 80) + "…" : b.text;
+    let tw = c.measureText(text).width; if (tw > 220) tw = 220;
+    const bw = tw + 18, bh = 22, bx = actor.x - bw / 2, by = actor.y - 60;
+    const alpha = Math.min(1, (b.expires - now) / 700);
+    c.save(); c.globalAlpha = alpha;
+    c.fillStyle = "rgba(20,32,48,0.94)"; roundRectPath(c, bx, by, bw, bh, 8); c.fill();
+    c.strokeStyle = (actor.colors && actor.colors.shirt) || "#7fd1ff"; c.lineWidth = 1.5; c.stroke();
+    c.beginPath(); c.moveTo(actor.x - 6, by + bh); c.lineTo(actor.x + 6, by + bh); c.lineTo(actor.x, by + bh + 8); c.closePath();
+    c.fillStyle = "rgba(20,32,48,0.94)"; c.fill();
+    c.fillStyle = "#eaf3ff"; c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillText(text, actor.x, by + bh / 2);
+    c.restore();
+  }
+}
+
+// ============================================================
+// GREEN TICK
+// ============================================================
+function drawVerifiedBadge(c, x, y, r) {
+  c.save();
+  const glow = c.createRadialGradient(x, y, 0, x, y, r * 2.2);
+  glow.addColorStop(0, "rgba(74,222,128,0.55)");
+  glow.addColorStop(1, "rgba(74,222,128,0)");
+  c.fillStyle = glow; c.beginPath(); c.arc(x, y, r * 2.2, 0, 6.28); c.fill();
+
+  const g = c.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r);
+  g.addColorStop(0, "#6ee7a7"); g.addColorStop(0.6, "#22c55e"); g.addColorStop(1, "#15803d");
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 6.28); c.fill();
+  c.strokeStyle = "rgba(6,78,59,0.95)"; c.lineWidth = 1.4; c.stroke();
+
+  c.strokeStyle = "#ffffff";
+  c.lineWidth = Math.max(1.8, r * 0.32);
+  c.lineCap = "round"; c.lineJoin = "round";
+  c.beginPath();
+  c.moveTo(x - r * 0.42, y + r * 0.03);
+  c.lineTo(x - r * 0.08, y + r * 0.38);
+  c.lineTo(x + r * 0.48, y - r * 0.35);
+  c.stroke();
+  c.restore();
+}
+
+// ============================================================
+// DRAW HUMAN
+// ============================================================
+function drawHuman(ctx2d, lightCtx2d, p, isSelf, isReal) {
+  const c = p.colors;
+  const walk = Math.sin(p.walkPhase || 0) * 4;
+
+  ctx2d.fillStyle = "rgba(0,0,0,0.55)";
+  ctx2d.beginPath(); ctx2d.ellipse(p.x + 3, p.y + 10, 14, 7, 0, 0, 6.28); ctx2d.fill();
+
+  if (lightCtx2d) {
+    const lg = lightCtx2d.createRadialGradient(p.x, p.y, 0, p.x, p.y, 40);
+    lg.addColorStop(0, c.shirt + "cc"); lg.addColorStop(0.5, c.shirt + "44"); lg.addColorStop(1, c.shirt + "00");
+    lightCtx2d.fillStyle = lg; lightCtx2d.fillRect(p.x - 40, p.y - 40, 80, 80);
+  }
+
+  ctx2d.save();
+  ctx2d.translate(p.x, p.y); ctx2d.rotate(p.dir + Math.PI / 2);
+
+  ctx2d.fillStyle = c.pants;
+  ctx2d.beginPath(); ctx2d.ellipse(-4, 8 + walk * 0.5, 3.5, 5.5, 0, 0, 6.28); ctx2d.fill();
+  ctx2d.beginPath(); ctx2d.ellipse(4, 8 - walk * 0.5, 3.5, 5.5, 0, 0, 6.28); ctx2d.fill();
+
+  ctx2d.fillStyle = c.skin;
+  ctx2d.beginPath(); ctx2d.ellipse(-10, 0 - walk * 0.5, 3, 6.5, 0, 0, 6.28); ctx2d.fill();
+  ctx2d.beginPath(); ctx2d.ellipse(10, 0 + walk * 0.5, 3, 6.5, 0, 0, 6.28); ctx2d.fill();
+
+  ctx2d.fillStyle = c.shirt;
+  ctx2d.beginPath(); ctx2d.ellipse(0, 1, 8.5, 10, 0, 0, 6.28); ctx2d.fill();
+  ctx2d.fillStyle = "rgba(0,0,0,0.18)";
+  ctx2d.beginPath(); ctx2d.ellipse(3, 3, 5, 7, 0, 0, 6.28); ctx2d.fill();
+
+  ctx2d.fillStyle = c.skin;
+  ctx2d.beginPath(); ctx2d.arc(0, -10, 7.5, 0, 6.28); ctx2d.fill();
+  ctx2d.fillStyle = "rgba(0,0,0,0.08)";
+  ctx2d.beginPath(); ctx2d.arc(2, -9, 5.5, 0, 6.28); ctx2d.fill();
+
+  ctx2d.fillStyle = c.hair;
+  ctx2d.beginPath(); ctx2d.arc(0, -10, 7.5, Math.PI * 1.05, Math.PI * 1.95); ctx2d.fill();
+  ctx2d.beginPath(); ctx2d.arc(0, -10, 7.5, Math.PI * 0.55, Math.PI * 1.05); ctx2d.fill();
+  ctx2d.beginPath(); ctx2d.arc(0, -10, 7.5, Math.PI * 1.95, Math.PI * 2.45); ctx2d.fill();
+
+  ctx2d.fillStyle = "rgba(20,15,10,0.9)";
+  ctx2d.beginPath(); ctx2d.arc(-2.8, -13.5, 1.1, 0, 6.28); ctx2d.fill();
+  ctx2d.beginPath(); ctx2d.arc(2.8, -13.5, 1.1, 0, 6.28); ctx2d.fill();
+
+  if (isSelf) {
+    ctx2d.strokeStyle = "rgba(127,209,255,0.85)"; ctx2d.lineWidth = 1.5;
+    ctx2d.beginPath(); ctx2d.arc(0, -3, 15, 0, 6.28); ctx2d.stroke();
+  }
+  ctx2d.restore();
+
+  // name tag
+  ctx2d.font = "bold 12px system-ui, sans-serif";
+  ctx2d.textAlign = "center"; ctx2d.textBaseline = "middle";
+  const tw = ctx2d.measureText(p.name).width;
+  const nx = p.x - tw / 2 - 6, ny = p.y - 40;
+  ctx2d.fillStyle = "rgba(0,0,0,0.78)";
+  ctx2d.fillRect(nx, ny, tw + 12, 17);
+  ctx2d.strokeStyle = (c.shirt || "#7fd1ff") + "88"; ctx2d.lineWidth = 1;
+  ctx2d.strokeRect(nx + 0.5, ny + 0.5, tw + 11, 16);
+  ctx2d.fillStyle = isSelf ? "#7fd1ff" : "#ffd8a8";
+  ctx2d.fillText(p.name, p.x, ny + 9);
+
+  if (isReal) {
+    const bx = nx + tw + 12 + 10;
+    const by = ny + 8.5;
+    drawVerifiedBadge(ctx2d, bx, by, 8);
+  }
+
+  if (!isSelf && currentTarget && currentTarget.id === p.id && !chatOpen) {
+    const pulse = 0.85 + 0.15 * Math.sin(performance.now() / 300);
+    ctx2d.save(); ctx2d.globalAlpha = pulse;
+    ctx2d.font = "18px sans-serif"; ctx2d.textAlign = "center"; ctx2d.textBaseline = "middle";
+    ctx2d.fillText("💬", p.x, p.y - 58); ctx2d.restore();
+  }
+}
+
+// ============================================================
+// CITY RENDERERS
+// ============================================================
+const cam = { x: 0, y: 0 };
+function inView(x, y, w, h) {
+  return !(x + w < cam.x - 60 || x > cam.x + VW + 60 || y + h < cam.y - 60 || y > cam.y + VH + 60);
+}
+function drawGround() {
+  const g = baseCtx.createLinearGradient(0, 0, 0, WORLD);
+  g.addColorStop(0, "#0a1218"); g.addColorStop(0.5, "#101820"); g.addColorStop(1, "#0a1218");
+  baseCtx.fillStyle = g; baseCtx.fillRect(0, 0, WORLD, WORLD);
+  baseCtx.fillStyle = "#1a1e28";
+  for (let i = 0; i <= GRID; i++) { const pos = i * CELL; baseCtx.fillRect(pos, 0, ROAD, WORLD); baseCtx.fillRect(0, pos, WORLD, ROAD); }
+  baseCtx.strokeStyle = "rgba(255,200,60,0.35)"; baseCtx.lineWidth = 2; baseCtx.setLineDash([18, 22]);
+  for (let i = 0; i <= GRID; i++) { const pos = i * CELL + ROAD / 2;
+    baseCtx.beginPath(); baseCtx.moveTo(pos, 0); baseCtx.lineTo(pos, WORLD); baseCtx.stroke();
+    baseCtx.beginPath(); baseCtx.moveTo(0, pos); baseCtx.lineTo(WORLD, pos); baseCtx.stroke(); }
+  baseCtx.setLineDash([]);
+  baseCtx.fillStyle = "rgba(230,235,245,0.55)";
+  for (let gy = 0; gy <= GRID; gy++) for (let gx = 0; gx <= GRID; gx++) {
+    const ix = gx * CELL, iy = gy * CELL;
+    for (let s = 0; s < 6; s++) {
+      baseCtx.fillRect(ix + 4 + s * 10, iy - 20, 6, 14);
+      baseCtx.fillRect(ix + 4 + s * 10, iy + ROAD + 6, 6, 14);
+      baseCtx.fillRect(ix - 20, iy + 4 + s * 10, 14, 6);
+      baseCtx.fillRect(ix + ROAD + 6, iy + 4 + s * 10, 14, 6);
+    }
+  }
+  baseCtx.fillStyle = "#2c323e";
+  for (let gy = 0; gy < GRID; gy++) for (let gx = 0; gx < GRID; gx++) {
+    const bx = gx * CELL + ROAD, by = gy * CELL + ROAD;
+    if (!inView(bx, by, BLOCK, BLOCK)) continue;
+    baseCtx.fillRect(bx, by, BLOCK, BLOCK);
+  }
+}
+function drawPark(p) {
+  if (!inView(p.x, p.y, p.w, p.h)) return;
+  const g = baseCtx.createRadialGradient(p.x + p.w/2, p.y + p.h/2, 20, p.x + p.w/2, p.y + p.h/2, p.w * 0.7);
+  g.addColorStop(0, "#1a3320"); g.addColorStop(1, "#0f2415");
+  baseCtx.fillStyle = g; baseCtx.fillRect(p.x + 6, p.y + 6, p.w - 12, p.h - 12);
+  baseCtx.fillStyle = "rgba(120,110,90,0.4)";
+  baseCtx.fillRect(p.x + p.w/2 - 14, p.y + 10, 28, p.h - 20);
+  baseCtx.fillRect(p.x + 10, p.y + p.h/2 - 14, p.w - 20, 28);
+  if (p.fountain) {
+    const cx = p.x + p.w/2, cy = p.y + p.h/2;
+    baseCtx.fillStyle = "#1a3040"; baseCtx.beginPath(); baseCtx.arc(cx, cy, 40, 0, 6.28); baseCtx.fill();
+    baseCtx.strokeStyle = "#4a6a80"; baseCtx.lineWidth = 3; baseCtx.stroke();
+    baseCtx.fillStyle = "#2a5070"; baseCtx.beginPath(); baseCtx.arc(cx, cy, 30, 0, 6.28); baseCtx.fill();
+    lightCtx.fillStyle = "rgba(80,180,255,0.25)"; lightCtx.beginPath(); lightCtx.arc(cx, cy, 50, 0, 6.28); lightCtx.fill();
+  }
+  for (const t of p.trees) {
+    if (!inView(t.x - t.r, t.y - t.r, t.r * 2, t.r * 2)) continue;
+    baseCtx.fillStyle = "rgba(0,0,0,0.5)";
+    baseCtx.beginPath(); baseCtx.ellipse(t.x + 4, t.y + 5, t.r * 0.95, t.r * 0.55, 0, 0, 6.28); baseCtx.fill();
+    baseCtx.fillStyle = t.tint < 0.5 ? "#1e4423" : "#284a2a";
+    baseCtx.beginPath(); baseCtx.arc(t.x, t.y, t.r, 0, 6.28); baseCtx.fill();
+    baseCtx.fillStyle = t.tint < 0.5 ? "#2d5a30" : "#3a6a3c";
+    baseCtx.beginPath(); baseCtx.arc(t.x - t.r*0.25, t.y - t.r*0.3, t.r*0.65, 0, 6.28); baseCtx.fill();
+  }
+}
+function drawBuilding(b) {
+  if (!inView(b.x, b.y, b.w, b.h)) return;
+  baseCtx.fillStyle = "rgba(0,0,0,0.55)"; baseCtx.fillRect(b.x + 8, b.y + 8, b.w, b.h);
+  baseCtx.fillStyle = b.body; baseCtx.fillRect(b.x, b.y, b.w, b.h);
+  baseCtx.fillStyle = "rgba(255,255,255,0.06)"; baseCtx.fillRect(b.x, b.y, b.w, 4);
+  baseCtx.fillStyle = "rgba(0,0,0,0.4)"; baseCtx.fillRect(b.x + b.w - 4, b.y, 4, b.h); baseCtx.fillRect(b.x, b.y + b.h - 4, b.w, 4);
+  baseCtx.strokeStyle = "rgba(0,0,0,0.7)"; baseCtx.lineWidth = 2;
+  baseCtx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+  for (const w of b.windows) {
+    if (w.lit) {
+      baseCtx.fillStyle = w.color; baseCtx.fillRect(w.x, w.y, w.w, w.h);
+      baseCtx.fillStyle = "rgba(255,255,255,0.4)"; baseCtx.fillRect(w.x + 2, w.y + 2, w.w - 4, w.h - 4);
+      lightCtx.fillStyle = w.color; lightCtx.globalAlpha = w.intensity * 0.35;
+      lightCtx.fillRect(w.x - 3, w.y - 3, w.w + 6, w.h + 6); lightCtx.globalAlpha = 1;
+    } else { baseCtx.fillStyle = "rgba(50,60,80,0.7)"; baseCtx.fillRect(w.x, w.y, w.w, w.h); }
+  }
+  if (b.hasAntenna) {
+    const ax = b.x + b.w * 0.7, ay = b.y + b.h * 0.15;
+    baseCtx.strokeStyle = "#5a5a5a"; baseCtx.lineWidth = 2;
+    baseCtx.beginPath(); baseCtx.moveTo(ax, ay); baseCtx.lineTo(ax, ay - 12); baseCtx.stroke();
+    const blink = (Math.sin(performance.now() / 400 + ax) + 1) / 2;
+    baseCtx.fillStyle = `rgba(255,50,50,${0.5 + blink * 0.5})`;
+    baseCtx.beginPath(); baseCtx.arc(ax, ay - 13, 2.5, 0, 6.28); baseCtx.fill();
+    lightCtx.fillStyle = `rgba(255,60,60,${blink * 0.6})`;
+    lightCtx.beginPath(); lightCtx.arc(ax, ay - 13, 10, 0, 6.28); lightCtx.fill();
+  }
+}
+function drawSigns() {
+  const t = performance.now() / 1000;
+  for (const s of signs) {
+    if (!inView(s.x - 20, s.y - 20, s.w + 40, s.h + 40)) continue;
+    const flicker = 0.85 + 0.15 * Math.sin(t * 3 + s.phase);
+    baseCtx.fillStyle = s.color; baseCtx.globalAlpha = flicker; baseCtx.fillRect(s.x, s.y, s.w, s.h); baseCtx.globalAlpha = 1;
+    lightCtx.globalAlpha = 0.9 * flicker;
+    const gx = s.x + s.w / 2, gy = s.y + s.h / 2, r = Math.max(s.w, s.h) + 20;
+    const g = lightCtx.createRadialGradient(gx, gy, 0, gx, gy, r);
+    g.addColorStop(0, s.color); g.addColorStop(1, "rgba(0,0,0,0)");
+    lightCtx.fillStyle = g; lightCtx.fillRect(gx - r, gy - r, r * 2, r * 2); lightCtx.globalAlpha = 1;
+  }
+}
+function drawLamps() {
+  for (const l of lamps) {
+    if (!inView(l.x - 40, l.y - 40, 80, 80)) continue;
+    baseCtx.fillStyle = "#3a4048"; baseCtx.beginPath(); baseCtx.arc(l.x, l.y, 4, 0, 6.28); baseCtx.fill();
+    baseCtx.fillStyle = "#5a6068"; baseCtx.beginPath(); baseCtx.arc(l.x - 1, l.y - 1, 2.2, 0, 6.28); baseCtx.fill();
+    const g = lightCtx.createRadialGradient(l.x, l.y, 0, l.x, l.y, 90);
+    g.addColorStop(0, "rgba(255,180,90,0.9)"); g.addColorStop(0.25, "rgba(255,150,70,0.5)");
+    g.addColorStop(0.6, "rgba(255,120,50,0.15)"); g.addColorStop(1, "rgba(255,100,40,0)");
+    lightCtx.fillStyle = g; lightCtx.fillRect(l.x - 90, l.y - 90, 180, 180);
+  }
+}
+function drawCars() {
+  for (const c of cars) {
+    if (!inView(c.x - 40, c.y - 30, 80, 60)) continue;
+    const w = 34, h = 16;
+    baseCtx.fillStyle = "rgba(0,0,0,0.55)"; baseCtx.fillRect(c.x - w/2 + 3, c.y - h/2 + 4, w, h);
+    baseCtx.fillStyle = c.color; baseCtx.fillRect(c.x - w/2, c.y - h/2, w, h);
+    baseCtx.fillStyle = "rgba(0,0,0,0.35)"; baseCtx.fillRect(c.x - w/2 + 8, c.y - h/2 + 3, w - 16, h - 6);
+    const front = c.dir > 0 ? c.x + w/2 : c.x - w/2, back = c.dir > 0 ? c.x - w/2 : c.x + w/2;
+    const hg = lightCtx.createRadialGradient(front, c.y, 0, front, c.y, 50);
+    hg.addColorStop(0, "rgba(255,250,220,0.85)"); hg.addColorStop(1, "rgba(255,240,200,0)");
+    lightCtx.fillStyle = hg; lightCtx.fillRect(front - 50, c.y - 50, 100, 100);
+    const tg = lightCtx.createRadialGradient(back, c.y, 0, back, c.y, 25);
+    tg.addColorStop(0, "rgba(255,60,40,0.7)"); tg.addColorStop(1, "rgba(255,60,40,0)");
+    lightCtx.fillStyle = tg; lightCtx.fillRect(back - 25, c.y - 25, 50, 50);
+  }
+}
+function drawMinimap() {
+  const size = isMobile ? 110 : 150, pad = isMobile ? 10 : 14;
+  const mx = VW - size - pad, my = isMobile ? 60 : VH - size - pad;
+  const s = size / WORLD;
+  baseCtx.save(); baseCtx.globalAlpha = 0.92;
+  baseCtx.fillStyle = "rgba(5,10,20,0.9)"; baseCtx.fillRect(mx, my, size, size);
+  baseCtx.fillStyle = "#243040";
+  for (const b of buildings) baseCtx.fillRect(mx + b.x * s, my + b.y * s, Math.max(1, b.w * s), Math.max(1, b.h * s));
+  baseCtx.fillStyle = "#1e4a2a";
+  for (const p of parks) baseCtx.fillRect(mx + p.x * s, my + p.y * s, Math.max(1, p.w * s), Math.max(1, p.h * s));
+  for (const b of bots) { baseCtx.fillStyle = b.colors.shirt; baseCtx.beginPath(); baseCtx.arc(mx + b.x * s, my + b.y * s, 2, 0, 6.28); baseCtx.fill(); }
+  for (const p of remotePlayers.values()) {
+    baseCtx.fillStyle = p.colors.shirt; baseCtx.beginPath(); baseCtx.arc(mx + p.x * s, my + p.y * s, 2.5, 0, 6.28); baseCtx.fill();
+    baseCtx.strokeStyle = "#4ade80"; baseCtx.lineWidth = 1; baseCtx.beginPath(); baseCtx.arc(mx + p.x * s, my + p.y * s, 4, 0, 6.28); baseCtx.stroke();
+  }
+  baseCtx.fillStyle = "#4fc3f7"; baseCtx.beginPath(); baseCtx.arc(mx + player.x * s, my + player.y * s, 3.5, 0, 6.28); baseCtx.fill();
+  baseCtx.strokeStyle = "#4fc3f7aa"; baseCtx.lineWidth = 1.5; baseCtx.strokeRect(mx, my, size, size);
+  baseCtx.restore();
+}
+
+// ============================================================
+// UPDATE
+// ============================================================
+function updatePlayer(dt) {
+  let vx = 0, vy = 0;
+  if (keys["KeyW"] || keys["ArrowUp"]) vy -= 1;
+  if (keys["KeyS"] || keys["ArrowDown"]) vy += 1;
+  if (keys["KeyA"] || keys["ArrowLeft"]) vx -= 1;
+  if (keys["KeyD"] || keys["ArrowRight"]) vx += 1;
+  const joyMag = Math.hypot(joystick.dx, joystick.dy);
+  if (joyMag > 0.15) { vx = joystick.dx; vy = joystick.dy; }
+  const mag = Math.hypot(vx, vy); if (mag < 0.1) return;
+  const dirX = vx / mag, dirY = vy / mag;
+  player.dir = Math.atan2(dirY, dirX);
+  const moveMag = Math.min(mag, 1);
+  const sprint = (keys["ShiftLeft"] || keys["ShiftRight"]) ? 1.75 : 1;
+  const spd = player.speed * moveMag * sprint;
+  const nx = player.x + dirX * spd * dt; if (!collides(nx, player.y, player.r)) player.x = nx;
+  const ny = player.y + dirY * spd * dt; if (!collides(player.x, ny, player.r)) player.y = ny;
+  player.x = Math.max(player.r, Math.min(WORLD - player.r, player.x));
+  player.y = Math.max(player.r, Math.min(WORLD - player.r, player.y));
+  player.walkPhase += dt * (spd / 22);
+}
+function updateRemote(dt) {
+  const k = 1 - Math.pow(0.0001, dt);
+  for (const p of remotePlayers.values()) {
+    const dx = p.tx - p.x, dy = p.ty - p.y;
+    if (Math.hypot(dx, dy) > 0.5) p.walkPhase = (p.walkPhase || 0) + dt * 12;
+    p.x += dx * k; p.y += dy * k;
+  }
+}
+function updateCars(dt) {
+  for (const c of cars) {
+    c.x += c.dir * c.speed * dt;
+    if (c.dir > 0 && c.x > WORLD + 60) c.x = -60;
+    if (c.dir < 0 && c.x < -60) c.x = WORLD + 60;
+  }
+}
+function updateCamera(dt) {
+  const tx = player.x - VW / 2, ty = player.y - VH / 2;
+  const k = 1 - Math.pow(0.0005, dt);
+  cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
+  cam.x = Math.max(0, Math.min(WORLD - VW, cam.x));
+  cam.y = Math.max(0, Math.min(WORLD - VH, cam.y));
+}
+
+// ============================================================
+// RENDER + HDR
+// ============================================================
+const BLUR_MID = isMobile ? 9 : 14, BLUR_WIDE = isMobile ? 22 : 32;
+function renderFull() {
+  baseCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  baseCtx.globalCompositeOperation = "source-over";
+  baseCtx.fillStyle = "#050810"; baseCtx.fillRect(0, 0, VW, VH);
+  lightCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  lightCtx.globalCompositeOperation = "source-over";
+  lightCtx.clearRect(0, 0, VW, VH);
+  lightCtx.globalCompositeOperation = "lighter";
+
+  baseCtx.save(); baseCtx.translate(-cam.x, -cam.y);
+  lightCtx.save(); lightCtx.translate(-cam.x, -cam.y);
+
+  drawGround();
+  for (const p of parks) drawPark(p);
+  for (const b of buildings) drawBuilding(b);
+  drawSigns(); drawCars(); drawLamps();
+
+  for (const b of bots) drawHuman(baseCtx, lightCtx, b, false, false);
+  for (const p of remotePlayers.values()) drawHuman(baseCtx, lightCtx, p, false, true);
+  drawHuman(baseCtx, lightCtx, player, true, true);
+
+  drawBubbles(baseCtx);
+
+  baseCtx.restore(); lightCtx.restore();
+
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.filter = "none";
+  ctx.drawImage(baseLayer, 0, 0, VW, VH);
+  ctx.globalCompositeOperation = "lighter";
+  ctx.drawImage(lightLayer, 0, 0, VW, VH);
+  ctx.filter = `blur(${BLUR_MID}px)`; ctx.globalAlpha = 0.75;
+  ctx.drawImage(lightLayer, 0, 0, VW, VH);
+  ctx.filter = `blur(${BLUR_WIDE}px)`; ctx.globalAlpha = 0.55;
+  ctx.drawImage(lightLayer, 0, 0, VW, VH);
+  ctx.filter = "none"; ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+
+  const vg = ctx.createRadialGradient(VW/2, VH/2, VH * 0.35, VW/2, VH/2, VH * 1.0);
+  vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.65)");
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
+
+  ctx.globalCompositeOperation = "overlay"; ctx.fillStyle = "rgba(20,40,80,0.10)";
+  ctx.fillRect(0, 0, VW, VH); ctx.globalCompositeOperation = "source-over";
+
+  drawMinimap();
+}
+
+// ============================================================
+// LOOP
+// ============================================================
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+  updatePlayer(dt); updateBots(dt); updateCars(dt); updateRemote(dt); updateCamera(dt); updateProximity();
+  renderFull(); sendPos(now);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
